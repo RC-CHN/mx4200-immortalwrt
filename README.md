@@ -1,6 +1,6 @@
 # MX4300 / HomeWRK ImmortalWrt
 
-面向 Linksys MX4300 与 HomeWRK 的固定版本定制固件。默认使用 **NSS 版、Vantage 主题与仪表盘、usteer 漫游协调**，另提供不含 NSS 的 baseline 版。当前构建版本为 **r8**，保留 r7 的 ImmortalWrt 基线、feeds 和 Linux **6.18.60**。两版均启用 `CONFIG_PACKAGE_CFG80211_TESTMODE=y`，正常启动仍使用 AP 模式。FTM 启动和发射功率控制需另外实测。
+面向 Linksys MX4300 与 HomeWRK 的固定版本定制固件。默认使用 **NSS 版、Vantage 主题与仪表盘、usteer 漫游协调**，另提供不含 NSS 的 baseline 版。当前构建版本为 **r9**，沿用 r8 的 ImmortalWrt 基线、feeds、Linux **6.18.60** 和 uHTTPd 安全修复。两版新增[回程、USB 和诊断工具](#r9-新增功能)，均保留 `CONFIG_PACKAGE_CFG80211_TESTMODE=y`，正常启动仍使用 AP 模式。FTM 启动和发射功率控制需另外实测。
 
 **安全更新**　r8 将 `uhttpd` 和 `uhttpd-mod-ubus` 一起升级到 `2026.11.05~93b05e0b-r1`，修复 [GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)。管理页面仍应仅允许受信网络访问。升级后可运行 `apk list --installed | grep '^uhttpd'` 核对两个包。
 
@@ -8,9 +8,11 @@
 
 ## 下载固件
 
-[下载 r8 安全更新预发布版](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r8) · [SHA-256 校验清单](https://github.com/RC-CHN/mx4200-immortalwrt/releases/download/mx4300-r8/SHA256SUMS) · [构建与验证记录](docs/validation.md)
+[下载 r9 预发布版](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r9) · [r9 校验清单](https://github.com/RC-CHN/mx4200-immortalwrt/releases/download/mx4300-r9/SHA256SUMS) · [构建与验证记录](docs/validation.md)
 
-已装兼容系统时，运行 `cat /tmp/sysinfo/board_name`，按结果选择对应的 `sysupgrade.bin`。板级标识 `linksys,homewrk` 对应文件名中的 `linksys_homewrk`，`linksys,mx4300` 对应 `linksys_mx4300`。建议沿用现有的 NSS 或 baseline 变体。r8 已完成离线镜像核验，尚未实机刷写测试。
+新增内核配置改变了模块 ABI，安装内核模块时请匹配同次构建、同一变体的 r9 包。需要回退时可下载[上一版 r8](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r8)。
+
+已装兼容系统时，运行 `cat /tmp/sysinfo/board_name`，按结果选择对应的 `sysupgrade.bin`。板级标识 `linksys,homewrk` 对应文件名中的 `linksys_homewrk`，`linksys,mx4300` 对应 `linksys_mx4300`。建议沿用现有的 NSS 或 baseline 变体。r9 已完成离线镜像核验，尚未实机刷写测试。
 
 [r7](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r7) 和 [r6](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r6) 使用受影响的旧组件，仅供历史对照与应急回退。
 
@@ -36,6 +38,16 @@
 
 界面型号统一显示 MX4300；HomeWRK 的实际设备树、分区和升级校验身份仍是 `linksys,homewrk`。
 
+### 底部按键
+
+[Linksys 的 MX4300 说明](https://support.linksys.com/kb/article/1010-en/)把无标按钮列为预留键。r9 的 MX4300 与 HomeWRK 共用以下按键定义，行为取自设备树及默认脚本，尚未在实机上按键验证。
+
+| 控件 | 正常进入 r9 后的行为 |
+| --- | --- |
+| 无标按钮 | GPIO 67，事件名 `wps`。短按不足 3 秒时脚本尝试 AP 端配对，按满 3 秒松开时尝试客户端配对。默认 AP 配置未启用 WPS。按键入口为 `/etc/rc.button/wps`。 |
+| Reset | GPIO 52，事件名 `reset`。不足 1 秒松开会重启。已挂载 `/overlay` 时，按满 5 秒松开会清除配置并重启。详见 `/etc/rc.button/reset`。 |
+| 电源滑块 | 控制供电。写入固件时保持通电。 |
+
 ## 包含的功能
 
 - 完整 `wpad-openssl`：SAE、802.11s、802.11r 支持；usteer + LuCI，在运行时启用 hostapd 的 k/v 协调能力。
@@ -44,9 +56,25 @@
 - USB3、UAS、ext4、exFAT、块设备挂载；SMB 的 CIFS 客户端与 ksmbd 服务端；NFS v3/v4 客户端、v4 服务端及 LuCI 管理。
 - iperf3、tcpdump-mini、conntrack，方便测量和排障。
 
-**usteer 不会自动建立无线回程。** 三台无网线节点仍需设置 802.11s 回程、主路由/桥接节点角色、信道和加密。默认 SSID 用于逐台初始化；漫游网络应设置一致的 SSID 与安全配置，再按需要配置 802.11r。当前未验证三节点回程、终端漫游及无线满载。
+**usteer 不会自动建立无线回程。** 无网线的节点仍需设置 802.11s 回程、主路由或桥接节点角色、信道和加密。默认 SSID 用于逐台初始化。漫游网络应设置一致的 SSID 与安全配置，再按需要配置 802.11r。当前未验证多节点回程、终端漫游及无线满载。
 
 Vantage 的附加“防火墙概览”页暂不开放：它按 OpenWrt 25.12 的旧语义推断规则，与本构建 fw4 对否定协议（如 `!tcp`）的处理不同。主题、仪表盘和 LuCI 原生防火墙管理不受影响；避免把该附加页的推断当成实际防火墙结论。
+
+## r9 新增功能
+
+NSS 与 baseline 均预装下表中的功能。表中列出全新安装的默认行为，保留配置升级时以设备已有设置为准。
+
+| 用途 | 新增支持 | 首次使用 |
+| --- | --- | --- |
+| 二层回程 | batman-adv、BATMAN V、BLA、batctl-full、LuCI 协议页、VXLAN | 不自动建接口或改桥。叠加 batman-adv 时先规划转发路径，避免在同一无线链路同时使用两套多跳转发。 |
+| 流量整形 | CAKE、IFB、SQM 和 LuCI、带 libbpf 的 tc-full、内核 BPF 分类器和动作 | SQM 默认关闭。`tc-full` 已支持 BPF，与 `tc-bpf` 互斥。开启整形后用 `tc -s qdisc show` 确认流量命中队列，尤其要检查加速路径。 |
+| 手机应急上网 | Android 的 RNDIS、CDC Ethernet、NCM，以及 iPhone 的 ipheth、usbmuxd 和配对工具 | 接线后在手机开启共享，必要时确认信任。用 `ip link` 查看接口，自行配置 DHCP 和路由优先级。不会自动切 WAN。 |
+| USB 串口和远程设备 | CDC ACM、CH341、CP210x、FTDI、PL2303、picocom、USB/IP 客户端与服务端 | 用 `ls /dev/ttyUSB* /dev/ttyACM*` 查串口。USB/IP 服务端默认关闭，未导出设备。仅在受信网络按需开启。 |
+| 无线与邻居 | iw-full、iwinfo、hostapd-utils、bridge、ethtool-full、lldpd 和 LuCI、WiFi History | LLDP 只在 LAN 接收。运行 `lldpcli show neighbors` 查看邻居。无线记录每 30 秒更新到内存中的 `/var/lib/wifihistory/history.json`，重启清空。 |
+| 链路排障与唤醒 | mtr-nojson、fping、bmon、etherwake 和 LuCI 网络唤醒 | 用 `mtr` 看路径、`bmon` 看各接口流量。在 LuCI 按需发送唤醒包。 |
+| 内核异常记录 | pstore、ramoops 和板级设备树预留 | 预留 1 MiB RAM。异常重启后先查 `dmesg \| grep -E 'pstore\|ramoops'` 和 `ls /sys/fs/pstore`。 |
+
+[ramoops](https://docs.kernel.org/admin-guide/ramoops.html) 使用物理地址 `0x52000000–0x520fffff`，控制台占 256 KiB，内核日志每条最多使用 256 KiB 的记录区。实际能否恢复日志取决于重启期间引导程序是否保留这段内存。断电后不能依赖它恢复记录。
 
 ## NSS 的开关与边界
 
@@ -71,7 +99,7 @@ sudo apt-get update
 sudo apt-get install build-essential clang flex bison g++ gawk gcc-multilib \
   gettext git libncurses-dev libssl-dev libelf-dev python3 python3-setuptools \
   rsync swig unzip zlib1g-dev file wget curl cpio patch perl pkgconf \
-  time bzip2 xz-utils zstd kmod
+  time bzip2 xz-utils zstd kmod device-tree-compiler
 
 git clone https://github.com/RC-CHN/mx4200-immortalwrt.git
 cd mx4200-immortalwrt

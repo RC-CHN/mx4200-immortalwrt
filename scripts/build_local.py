@@ -102,6 +102,8 @@ def main():
         ensure_checkout(source, lock['source'])
         apply_locked_patch(source, ROOT / 'local/patches/uhttpd-security.patch',
                            lock['uhttpd']['patch_sha256'], 'uhttpd', run)
+        apply_locked_patch(source, ROOT / 'local/patches/ipq8174-ramoops.patch',
+                           lock['ramoops']['patch_sha256'], 'ramoops', run)
         if args.variant == 'nss':
             apply_locked_patch(source, ROOT / 'local/patches/nss-wifi.patch',
                                lock['nss_reference']['patch_sha256'], 'nss', run)

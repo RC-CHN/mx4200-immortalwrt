@@ -1,0 +1,6 @@
+# The stock USB/IP server enables sharing on both address families.
+# Require an explicit opt-in, including on the first upgrade from r8.
+config server
+	option enable '0'
+	option ipv4 '1'
+	option ipv6 '0'

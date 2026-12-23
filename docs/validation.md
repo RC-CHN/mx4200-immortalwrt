@@ -2,6 +2,26 @@
 
 2026-11-18，维护者确认 r6 已在实机测试可用。下文的 r6 构建数据记录于 2026-11-12，完整镜像元数据与解包校验结果见 [r6-artifacts.json](r6-artifacts.json)。
 
+## r9 回程、USB 和诊断工具
+
+2026-12-23，本地构建 NSS 与 baseline 两版，分别支持 HomeWRK 和 MX4300。四组镜像均通过离线核验。内核包 ABI 为 `6.18.60~0e4a474d9fcee6ed7f29614fbc2ad3f3-r1`，与 r8 不同。请使用本次构建对应变体的软件包。
+
+- 解包四个 sysupgrade，核对设备标识、请求的软件包、内核模块依赖、可执行文件架构与 r8 的 uHTTPd 安全更新。确认 `tc` 指向 `tc-full`，且可执行文件动态链接 libbpf 并导入 `bpf_object__load`。APK 将 `tc-bpf` 和 `tc-full` 视为互斥的软件包。
+- 从 sysupgrade 和 initramfs 的 FIT 中提取实际设备树。确认 `0x52000000–0x520fffff` 的 ramoops 区域与其他静态预留区不重叠，且 pstore 和 ramoops 均有启动加载项。
+- 逐一比对 factory 与对应 sysupgrade 的内核和 SquashFS 有效内容。另在 initramfs 中核对 10 个可执行文件、库或内核模块，以及 LLDP、USB/IP 和 SQM 三份默认配置。
+- 构建脚本的 17 项测试全部通过。检查命令为 `python3 -m unittest tests.test_local_overlay tests.test_homewrk_dts tests.test_kernel_module_cache tests.test_uhttpd_update tests.test_r9`。
+- 四个升级包设备树均将 GPIO 52 定义为 Reset，GPIO 67 定义为 WPS。两者都为低电平触发，按键用途见[底部按键](../README.md#底部按键)。
+- Vantage 主测试通过 470 项、跳过 4 项。登录与模板测试通过 10 项，保留上游 2 项 TODO。ACL 测试通过 20 项。三组均无失败。
+
+| 变体 | 设备标识 | 已安装包数 | 升级包字节数 | sysupgrade SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| NSS | `linksys,homewrk` | 388 | 23,879,951 | `3e94342db6f3815a39c28c473adbcdb455274720f8da7f1c38e20cb2960fcf36` |
+| NSS | `linksys,mx4300` | 388 | 23,890,189 | `06fdf41f5aa29a59f5ab8fa01900dc9a8a7764fe8e64dd4ba47ac812bf1e8363` |
+| baseline | `linksys,homewrk` | 384 | 23,152,911 | `08df88a3bb6395f5b62a74f6e89eaa4a528b9839de12e2e306a87ef2fb0f84e8` |
+| baseline | `linksys,mx4300` | 384 | 23,152,909 | `fbeefaf8c61c17f818a4df30f6fc6a9a647a0b42a76fb6ea93521f96ff7c3a7c` |
+
+未在实机执行刷写或启动。仍需实测 USB 设备兼容性、温重启后的日志保留、无线回程及开启加速后的队列统计。可按[本地构建说明](../README.md#本地构建)复核镜像。
+
 ## r8 管理界面安全更新
 
 2026-12-22，本地完成 NSS 和 baseline 构建。两版都更新了 [uHTTPd 安全公告 GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv) 涉及的源码。保留 ImmortalWrt 的监听配置、启动脚本及 r7 的内核和 feeds。r8 首次初始化使用三频自动发射功率，保留配置升级仍沿用原设置。

@@ -1,0 +1,38 @@
+--- a/target/linux/qualcommax/dts/ipq8174-homewrk.dts
++++ b/target/linux/qualcommax/dts/ipq8174-homewrk.dts
+@@ -7,6 +7,16 @@
+ / {
+ 	model = "Linksys HomeWRK";
+ 	compatible = "linksys,homewrk", "qcom,ipq8074";
++
++	/* Keep warm-reset diagnostics clear of the NSS, Wi-Fi and dump regions. */
++	reserved-memory {
++		ramoops@52000000 {
++			compatible = "ramoops";
++			reg = <0x0 0x52000000 0x0 0x00100000>;
++			record-size = <0x00040000>;
++			console-size = <0x00040000>;
++		};
++	};
+ 
+ 	chosen {
+ 		bootargs-append = " root=/dev/ubiblock0_1";
+--- a/target/linux/qualcommax/dts/ipq8174-mx4300.dts
++++ b/target/linux/qualcommax/dts/ipq8174-mx4300.dts
+@@ -7,6 +7,16 @@
+ / {
+ 	model = "Linksys MX4300";
+ 	compatible = "linksys,mx4300", "qcom,ipq8074";
++
++	/* Keep warm-reset diagnostics clear of the NSS, Wi-Fi and dump regions. */
++	reserved-memory {
++		ramoops@52000000 {
++			compatible = "ramoops";
++			reg = <0x0 0x52000000 0x0 0x00100000>;
++			record-size = <0x00040000>;
++			console-size = <0x00040000>;
++		};
++	};
+ 
+ 	chosen {
+ 		/*

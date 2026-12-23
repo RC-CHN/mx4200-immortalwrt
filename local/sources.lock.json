@@ -1,5 +1,5 @@
 {
-  "build_revision": 8,
+  "build_revision": 9,
   "source": {
     "url": "https://github.com/immortalwrt/immortalwrt.git",
     "commit": "4765b657625ec5bbda74b44400465fe043802b30"
@@ -7,6 +7,9 @@
   "uhttpd": {
     "version": "2026.11.05~93b05e0b-r1",
     "patch_sha256": "68e96d2a6fe5472bbf72226ddd2d05fb056e2b6aff421622608c7ea94be683b6"
+  },
+  "ramoops": {
+    "patch_sha256": "bc266f77723f20c8ee09667abe36bef86cf880af9b54aaffe340146834260a8e"
   },
   "nss_reference": {
     "url": "https://github.com/JuliusBairaktaris/openwrt-ppe-nss.git",

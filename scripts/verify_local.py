@@ -70,6 +70,90 @@ def verify_web_payload(source, artifact, fs, directory, version):
                 f'{path} differs from the signed APK')
 
 
+def verify_ramoops(dtb, compatible):
+    """Check the deployed reservation against every other static DT range."""
+    def cells(node, name):
+        return [int(x, 16) for x in output(['fdtget', '-t', 'x', dtb, node, name]).split()]
+
+    require(output(['fdtget', '-t', 's', dtb, '/', 'compatible']).split()[0] == compatible,
+            'Wrong device tree in FIT')
+    root = '/reserved-memory'
+    require(cells(root, '#address-cells') == cells(root, '#size-cells') == [2],
+            'Unexpected reserved-memory cell width')
+    name = 'ramoops@52000000'
+    node = root + '/' + name
+    require(output(['fdtget', '-t', 's', dtb, node, 'compatible']) == 'ramoops',
+            'Missing ramoops backend')
+    require(cells(node, 'reg') == [0, 0x52000000, 0, 0x100000] and
+            cells(node, 'record-size') == cells(node, 'console-size') == [0x40000],
+            'Unexpected ramoops geometry')
+    for other in output(['fdtget', '-l', dtb, root]).split():
+        if other == name:
+            continue
+        values = cells(root + '/' + other, 'reg')
+        require(values and len(values) % 4 == 0, f'Unexpected reserved range: {other}')
+        for i in range(0, len(values), 4):
+            hi, lo, size_hi, size_lo = values[i:i + 4]
+            base = (hi << 32) | lo
+            size = (size_hi << 32) | size_lo
+            require(base >= 0x52100000 or base + size <= 0x52000000,
+                    f'ramoops overlaps {other}')
+
+
+def verify_fit(fit, directory, compatible):
+    config = output(['fdtget', '-t', 's', fit, '/configurations', 'default'])
+    image = output(['fdtget', '-t', 's', fit, '/configurations/' + config, 'fdt'])
+    data = output(['fdtget', '-t', 'bx', fit, '/images/' + image, 'data'])
+    dtb = directory / 'board.dtb'
+    dtb.write_bytes(bytes(int(x, 16) for x in data.split()))
+    verify_ramoops(dtb, compatible)
+
+
+def verify_r9(fs, packages, selected, modules):
+    require(selected <= packages, f'Missing requested packages: {sorted(selected - packages)}')
+    conflicts = {'iw', 'ethtool', 'batctl-default', 'batctl-tiny', 'tc-tiny', 'tc-bpf'} & packages
+    require(not conflicts, f'Conflicting utility variants: {sorted(conflicts)}')
+    # CONFIG_WIFI_SCRIPTS_UCODE supplies the iwinfo CLI through wifi-scripts.
+    cli = fs / 'usr/bin/iwinfo'
+    require(cli.stat().st_mode & 0o111 and cli.read_bytes().startswith(b'#!/usr/bin/ucode\n') and
+            all((fs / 'usr/share/ucode' / p).is_file() for p in ('iwinfo.uc', 'wifi/utils.uc')),
+            'Missing executable iwinfo frontend or its ucode dependencies')
+    for binary in ('usr/sbin/iw', 'usr/bin/ucode', 'usr/sbin/bridge', 'usr/sbin/hostapd_cli',
+                   'usr/sbin/ethtool', 'usr/bin/etherwake',
+                   'usr/sbin/lldpd', 'usr/sbin/lldpcli', 'usr/sbin/mtr', 'usr/bin/fping', 'usr/bin/picocom',
+                   'usr/sbin/bmon', 'usr/libexec/tc-full',
+                   'usr/libexec/batctl-full', 'usr/sbin/usbmuxd', 'usr/bin/idevicepair',
+                   'usr/sbin/usbip', 'usr/sbin/usbipd'):
+        aarch64(fs / binary)
+    tc = fs / 'usr/libexec/tc-full'
+    # The firmware strips section headers. Read the loader's dynamic tables.
+    require('libbpf.so' in output(['readelf', '-d', tc]) and
+            'bpf_object__load' in output(['readelf', '--use-dynamic', '-s', '-W', tc]),
+            'tc-full lacks libbpf support')
+    for alias, command in (('sbin/tc', 'tc-full'), ('usr/sbin/batctl', 'batctl-full')):
+        require((fs / alias).readlink().name == command, f'Unexpected target for {alias}')
+    for name in ('batman-adv', 'sch_cake', 'ifb', 'act_bpf', 'cls_bpf', 'vxlan',
+                 'pstore', 'ramoops', 'rndis_host', 'cdc_ether', 'cdc_ncm', 'ipheth',
+                 'cdc-acm', 'ch341', 'cp210x', 'ftdi_sio', 'pl2303',
+                 'usbip-core', 'vhci-hcd', 'usbip-host'):
+        aarch64(modules / (name + '.ko'))
+    for driver in ('pstore', 'ramoops'):
+        require(any(path.is_file() and driver in path.read_text().split()
+                    for path in (fs / 'etc/modules-boot.d').glob('*-' + driver)),
+                f'{driver} not set to load at boot')
+    require("option enable '0'" in (fs / 'etc/config/usbipd').read_text(),
+            'USB/IP must be opt-in')
+    require("option enabled '0'" in (fs / 'etc/config/sqm').read_text(),
+            'SQM must be opt-in')
+    lldp = (fs / 'etc/config/lldpd').read_text()
+    require("option readonly_mode '1'" in lldp and "list interface 'lan'" in lldp,
+            'LLDP must default to receive-only on LAN')
+    for service in ('lldpd', 'wifihistory'):
+        require(any(p.is_symlink() and p.readlink().name == service
+                    for p in (fs / 'etc/rc.d').glob('S[0-9][0-9]' + service)),
+                f'{service} not set to start on clean install')
+
+
 def verify(work, variant):
     source = work / 'sources' / ('immortalwrt' if variant == 'baseline' else 'immortalwrt-nss')
     artifact = work / 'artifacts' / variant
@@ -79,8 +163,10 @@ def verify(work, variant):
     lock = json.loads((artifact / 'build-record/sources.lock.json').read_text())
     requested = (artifact / 'build-record/requested.config').read_text()
     nft_packages = set(re.findall(r'^CONFIG_PACKAGE_(kmod-nft-[^=\n]+)=y$', requested, re.M))
-    available_nft = set(re.findall(r'^Package: (kmod-nft-.+)$',
-                                   (source / 'tmp/.packageinfo').read_text(), re.M))
+    available = set(re.findall(r'^Package: (.+)$', (source / 'tmp/.packageinfo').read_text(), re.M))
+    available_nft = {name for name in available if name.startswith('kmod-nft-')}
+    # CONFIG_PACKAGE_* also includes non-package flags such as dnsmasq_full_nftset.
+    selected = set(re.findall(r'^CONFIG_PACKAGE_([^=\n]+)=y$', requested, re.M)) & available
     require(nft_packages == available_nft, 'Not all nftables extension packages are selected')
     require(profiles['git_commit'] == lock['source']['commit'], 'Source commit mismatch')
     expected_code = f'local-{variant}-{lock["source"]["commit"][:12]}-r{lock["build_revision"]}'
@@ -124,6 +210,13 @@ def verify(work, variant):
                 with archive.extractfile(f'sysupgrade-{device}/root') as stream:
                     with (directory / 'root.squashfs').open('wb') as destination:
                         shutil.copyfileobj(stream, destination)
+                if lock['build_revision'] >= 9:
+                    fit = directory / 'kernel.itb'
+                    with archive.extractfile(f'sysupgrade-{device}/kernel') as stream:
+                        fit.write_bytes(stream.read())
+                    verify_fit(fit, directory, compatible)
+                    ram = next(i for i in profile['images'] if 'initramfs' in i['name'])
+                    verify_fit(target / ram['name'], directory, compatible)
             fs = directory / 'fs'
             # Device nodes are irrelevant to this payload inspection and need
             # root privileges to extract. All checked files live outside dev/.
@@ -189,6 +282,8 @@ def verify(work, variant):
                     require(f'kernel={kernel_abi}' in fields.get('D', '').split(),
                             f'Package {name} does not match the installed kernel ABI')
             modules = fs / 'lib/modules' / kernel
+            if lock['build_revision'] >= 9:
+                verify_r9(fs, packages, selected, modules)
             if lock['build_revision'] >= 7:
                 for module_name, handler in (('cfg80211', 'nl80211_testmode_do'),
                                              ('mac80211', 'ieee80211_testmode_cmd'),
@@ -249,6 +344,12 @@ def verify(work, variant):
                             'nft_extensions': sorted(nft_packages), 'sharing_default_off': True,
                             'theme': 'vantage', 'usteer_default_on': True,
                             'kernel_package_abi': kernel_abi})
+            if lock['build_revision'] >= 9:
+                reports[-1].update(ramoops_address='0x52000000', ramoops_bytes=0x100000,
+                                   checked_fits=['sysupgrade', 'initramfs'],
+                                   requested_packages_verified=sorted(selected),
+                                   usbipd_default_on=False, sqm_default_on=False,
+                                   lldpd_default='lan receive only')
     report = {'variant': variant, 'source_commit': profiles['git_commit'],
               'version_code': profiles['version_code'],
               'kernel': profiles['linux_kernel'], 'hardware_tested': False, 'devices': reports,

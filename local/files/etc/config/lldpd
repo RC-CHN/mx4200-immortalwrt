@@ -1,0 +1,7 @@
+# Learn LAN neighbors without advertising the device or its inventory.
+config lldpd 'config'
+	list interface 'lan'
+	option readonly_mode '1'
+	option enable_lldp '1'
+	option lldp_no_version '1'
+	option lldpmed_no_inventory '1'
