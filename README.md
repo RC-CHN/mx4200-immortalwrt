@@ -90,6 +90,16 @@ reboot
 
 启动保护会在正常启动约两分钟后清除标记；若异常启动留下标记，下次使用普通无线驱动。页面提供清除旧标记并在下次启动重试的入口。此保护不等于双内核自动回滚。
 
+## GitHub Actions 编译与发布
+
+[MX4300 pinned firmware](https://github.com/RC-CHN/mx4200-immortalwrt/actions/workflows/pinned-release.yml) 使用 `local/sources.lock.json` 和同一套本地构建脚本。在两台独立的 GitHub 托管运行器上并行编译 NSS 和 baseline，每台分别生成 HomeWRK 与 MX4300 的三种镜像。
+
+- **试编译**，在 Actions 中选择该工作流，点击 Run workflow。默认完整编译，下载页的 `nss` 和 `baseline` 两份构建产物保留三天。勾选 `prepare_only` 可仅检查环境、源码、补丁与配置。手动运行不发布版本。
+- **发布新版**，先把源码锁里的 `build_revision` 递增并提交。确认提交后推送对应标签，例如版本号为 10 时用 `mx4300-r10`。工作流会核对标签与源码锁，验证两套固件、APK 签名和内核 ABI，汇总对应源码与 SHA-256 清单，再创建预发布草稿。全部 18 个附件的大小和 GitHub 返回的 SHA-256 都吻合才公开。
+- **排查失败**，在 Actions 中查看失败步骤。已有同名发布或草稿时流程会停止，请先核对该版本的提交和附件。勿移动已发布的标签。运行器在每次构建时生成签名密钥，附件只包含对应公钥。重编同版本也要分别保留配套软件包。
+
+普通分支推送只进行轻量检查。旧的滚动构建工作流另行保留，使用 `user/default` 配置。
+
 ## 本地构建
 
 使用普通用户在 Linux 上编译。Debian/Ubuntu 所需依赖可按下例安装：
@@ -121,7 +131,7 @@ ARM64 主机无需 `gcc-multilib`。至少预留 30 GiB；两套完整构建建�
 
 使用同次构建的 kmod 包，不能强装其他 snapshot 的模块。构建脚本先核对实际内核 ABI，再决定是否重编外置模块；仅看版本字符串或 vermagic 不能证明缓存正确。定制覆盖文件也有归属记录，删除旧主题会同步清理，而遇到手动改过的文件会停止，不直接覆盖。
 
-旧滚动构建工作流保留为手动入口，说明见 [历史上游 README](docs/upstream-README.md)。轻量 CI 检查定制构建脚本，固定版本固件使用上述本地入口。
+旧滚动构建工作流的说明见[历史上游 README](docs/upstream-README.md)。
 
 ## 刷机、验证与许可
 

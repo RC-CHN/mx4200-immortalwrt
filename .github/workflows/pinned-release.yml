@@ -1,0 +1,126 @@
+name: MX4300 pinned firmware
+on:
+  push:
+    tags: ['mx4300-r[0-9]+']
+  workflow_dispatch:
+    inputs:
+      prepare_only:
+        description: 'Only check dependencies, fetch pinned feeds and resolve both configs'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pinned-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [nss, baseline]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check release revision
+        run: |
+          if [[ "$GITHUB_REF_TYPE" = tag ]]; then
+            test "$GITHUB_REF_NAME" = "$(python3 scripts/pinned_release.py tag)"
+          fi
+          echo "WORK=$RUNNER_TEMP/mx4300" >> "$GITHUB_ENV"
+      - name: Prepare the disposable hosted runner
+        run: |
+          # Only the preinstalled mobile, .NET and Haskell toolchains on this GitHub VM.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential clang flex bison g++ gawk \
+            gcc-multilib gettext git libncurses-dev libssl-dev libelf-dev python3 python3-dev \
+            python3-setuptools python3-yaml rsync swig unzip zlib1g-dev file wget curl cpio patch \
+            perl pkgconf time bzip2 xz-utils zstd kmod device-tree-compiler
+          df -h "$RUNNER_TEMP"
+          mkdir -p "$WORK"
+          python3 -c 'import yaml'
+          python3 -m unittest tests.test_local_overlay tests.test_homewrk_dts \
+            tests.test_kernel_module_cache tests.test_uhttpd_update tests.test_r9 tests.test_pinned_release
+      - uses: actions/setup-node@v7
+        if: matrix.variant == 'nss' && !inputs.prepare_only
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/cache@v6
+        if: ${{ !inputs.prepare_only }}
+        with:
+          path: ${{ env.WORK }}/ccache
+          key: mx4300-cc-v1-${{ runner.arch }}-${{ matrix.variant }}-${{ hashFiles('local/sources.lock.json', 'local/*.config') }}
+          restore-keys: |
+            mx4300-cc-v1-${{ runner.arch }}-${{ matrix.variant }}-
+      - name: Build fixed ImmortalWrt revision
+        env:
+          STAGE: ${{ inputs.prepare_only && 'prepare' || 'all' }}
+        run: |
+          python3 scripts/build_local.py "$VARIANT" "$STAGE" --work "$WORK" -j "$(nproc)" &
+          process=$!
+          while kill -0 "$process" 2>/dev/null; do
+            sleep 30
+            latest=$(find "$WORK/logs" -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -nr | sed -n '1s/^[^ ]* //p' || true)
+            if [[ -n "$latest" ]]; then
+              printf '%s  ' "${latest##*/}"
+              tail -1 "$latest" | cut -c1-180
+            fi
+          done
+          wait "$process"
+      - name: Verify the delivered firmware and sign-check its package repositories
+        if: ${{ !inputs.prepare_only }}
+        run: |
+          python3 scripts/verify_local.py "$VARIANT" --work "$WORK"
+          if [[ "$VARIANT" = nss ]]; then
+            python3 scripts/check_vantage.py --work "$WORK"
+          fi
+          python3 scripts/pinned_release.py "$VARIANT" --input "$WORK" --out "$RUNNER_TEMP/output"
+      - name: Upload verified files only
+        if: ${{ !inputs.prepare_only }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.variant }}
+          path: ${{ runner.temp }}/output/
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+      - name: Show failed build step
+        if: failure()
+        run: |
+          df -h "$RUNNER_TEMP"
+          latest=$(find "$WORK/logs" -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -nr | sed -n '1s/^[^ ]* //p' || true)
+          if [[ -n "$latest" ]]; then tail -70 "$latest" | cut -c1-500; fi
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/parts
+      - name: Check both build records and assemble release files
+        run: |
+          test "$GITHUB_REF_NAME" = "$(python3 scripts/pinned_release.py tag)"
+          python3 scripts/pinned_release.py assemble --input "$RUNNER_TEMP/parts" --out "$RUNNER_TEMP/release"
+      - name: Publish only after verifying GitHub asset digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_pinned.py "$RUNNER_TEMP/release"
