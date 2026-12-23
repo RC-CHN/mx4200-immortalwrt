@@ -44,6 +44,32 @@ def aarch64(path):
             f'Not an AArch64 ELF: {path}')
 
 
+def verify_uhttpd(entries, expected):
+    for package in ('uhttpd', 'uhttpd-mod-ubus'):
+        actual = entries.get(package, {}).get('V')
+        require(actual == expected, f'{package}: expected {expected}, got {actual}')
+
+
+def verify_web_payload(source, artifact, fs, directory, version):
+    """Compare the installed server and plugin with the signed APK payloads."""
+    keys, root = directory / 'keys', directory / 'web-payload'
+    keys.mkdir()
+    root.mkdir()
+    key = source / 'public-key.pem'
+    require((fs / 'etc/apk/keys/public-key.pem').read_bytes() == key.read_bytes(),
+            'Image APK key differs from the build key')
+    shutil.copy2(key, keys)
+    apk = [source / 'staging_dir/host/bin/apk', '--no-network', '--keys-dir', keys]
+    for package, path in (('uhttpd', 'usr/sbin/uhttpd'), ('uhttpd-mod-ubus', 'usr/lib/uhttpd_ubus.so')):
+        packages = list((artifact / 'bin/packages').glob(f'*/base/{package}-{version}.apk'))
+        require(len(packages) == 1, f'Expected one matching APK for {package}')
+        output([*apk, 'verify', packages[0]])
+        output([*apk, 'extract', '--no-chown', '--destination', root, packages[0]])
+        aarch64(fs / path)
+        require((fs / path).read_bytes() == (root / path).read_bytes(),
+                f'{path} differs from the signed APK')
+
+
 def verify(work, variant):
     source = work / 'sources' / ('immortalwrt' if variant == 'baseline' else 'immortalwrt-nss')
     artifact = work / 'artifacts' / variant
@@ -57,6 +83,8 @@ def verify(work, variant):
                                    (source / 'tmp/.packageinfo').read_text(), re.M))
     require(nft_packages == available_nft, 'Not all nftables extension packages are selected')
     require(profiles['git_commit'] == lock['source']['commit'], 'Source commit mismatch')
+    expected_code = f'local-{variant}-{lock["source"]["commit"][:12]}-r{lock["build_revision"]}'
+    require(profiles['version_code'] == expected_code, 'Build record and image revision differ')
     module_cache = None
     if lock['build_revision'] >= 3:
         module_cache = json.loads((artifact / 'build-record/kernel-module-cache.json').read_text())
@@ -109,6 +137,9 @@ def verify(work, variant):
                 if 'P' in fields:
                     entries[fields['P']] = fields
             packages = set(entries)
+            if lock['build_revision'] >= 8:
+                verify_uhttpd(entries, lock['uhttpd']['version'])
+                verify_web_payload(source, artifact, fs, directory, lock['uhttpd']['version'])
             # Inspect the delivered filesystem, including executable modes;
             # source overlays alone do not prove that the image contains them.
             overlay_files = {}
@@ -212,6 +243,8 @@ def verify(work, variant):
                         'Baseline unexpectedly contains NSS offload')
             reports.append({'device': device, 'compatible': compatible, 'images_verified': len(profile['images']),
                             'installed_packages': len(packages), 'kernel': kernel,
+                            'uhttpd_packages': {p: entries[p]['V'] for p in ('uhttpd', 'uhttpd-mod-ubus')
+                                                if p in entries},
                             'sysupgrade_sha256': image['sha256'], 'nss_default_on': variant == 'nss',
                             'nft_extensions': sorted(nft_packages), 'sharing_default_off': True,
                             'theme': 'vantage', 'usteer_default_on': True,

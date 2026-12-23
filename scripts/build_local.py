@@ -23,6 +23,16 @@ def git(path, *args):
     return subprocess.check_output(['git', '-C', str(path), *args], text=True).strip()
 
 
+def apply_locked_patch(source, patch, expected_hash, label, run):
+    if hashlib.sha256(patch.read_bytes()).hexdigest() != expected_hash:
+        raise ValueError(f'{label} patch hash differs from the source lock')
+    applied = subprocess.run(['git', 'apply', '--reverse', '--check', str(patch)],
+                             cwd=source, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if applied.returncode:
+        run(label + '-check', ['git', 'apply', '--check', patch])
+        run(label + '-apply', ['git', 'apply', patch])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('variant', choices=('baseline', 'nss'))
@@ -90,15 +100,11 @@ def main():
 
     def configure():
         ensure_checkout(source, lock['source'])
+        apply_locked_patch(source, ROOT / 'local/patches/uhttpd-security.patch',
+                           lock['uhttpd']['patch_sha256'], 'uhttpd', run)
         if args.variant == 'nss':
-            patch = ROOT / 'local/patches/nss-wifi.patch'
-            if hashlib.sha256(patch.read_bytes()).hexdigest() != lock['nss_reference']['patch_sha256']:
-                raise ValueError('NSS patch hash differs from the source lock')
-            applied = subprocess.run(['git', 'apply', '--reverse', '--check', str(patch)],
-                                     cwd=source, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if applied.returncode:
-                run('nss-check', ['git', 'apply', '--check', patch])
-                run('nss-apply', ['git', 'apply', patch])
+            apply_locked_patch(source, ROOT / 'local/patches/nss-wifi.patch',
+                               lock['nss_reference']['patch_sha256'], 'nss', run)
         elif (source / 'package/kernel/nss-wifi-drv').exists():
             raise ValueError('The baseline source contains NSS changes; use a separate build tree')
         protect_homewrk(source)

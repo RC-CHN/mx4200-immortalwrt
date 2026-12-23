@@ -2,6 +2,22 @@
 
 2026-11-18，维护者确认 r6 已在实机测试可用。下文的 r6 构建数据记录于 2026-11-12，完整镜像元数据与解包校验结果见 [r6-artifacts.json](r6-artifacts.json)。
 
+## r8 管理界面安全更新
+
+2026-12-22，本地完成 NSS 和 baseline 构建。两版都更新了 [uHTTPd 安全公告 GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv) 涉及的源码。保留 ImmortalWrt 的监听配置、启动脚本及 r7 的内核和 feeds。r8 首次初始化使用三频自动发射功率，保留配置升级仍沿用原设置。
+
+- 四个 sysupgrade 镜像均已解包。设备标识与各自分区布局匹配，内核包 ABI 均为 `6.18.60~6cb93a1075ad7565cb686dc30128496a-r1`。
+- 四个根文件系统中的 `uhttpd`、`uhttpd-mod-ubus` 均为 `2026.11.05~93b05e0b-r1`。验证签名后，逐字节对照 APK 与镜像内的程序和模块，全部一致。
+- 另核对四个 factory 镜像的 SquashFS 有效内容和四个 initramfs 镜像中的主程序与模块，均匹配对应升级包。
+- 14 项构建脚本测试通过。Vantage 检查未报告失败，按既有规则跳过 4 项，另有 2 项 TODO。未在路由器上执行升级预检、刷写或启动测试。
+
+| 版本 | 设备标识 | sysupgrade SHA-256 |
+| --- | --- | --- |
+| NSS | `linksys,homewrk` | `01df6f1ddceb2fce09a9d3b33f7ce7c93f1643fa11d6f40a5040d63a2acb4eb2` |
+| NSS | `linksys,mx4300` | `5922f0eac3db9d0b607b504d8447956cdf593b58c268b6b9a6862f888efea560` |
+| baseline | `linksys,homewrk` | `0664be7387cf26bfe11ffd6f59b94b26ceda0bc2ace927442fde1d7ad678a10c` |
+| baseline | `linksys,mx4300` | `e0bf0963d5ce1b220ebc5dcb8bf1ec5a0497c689877feabab6ed0f15d3f95940` |
+
 ## r7 无线测试接口
 
 NSS 与 baseline 的最终配置均为 `CONFIG_PACKAGE_CFG80211_TESTMODE=y`。两个变体共生成 12 个镜像。四个 sysupgrade 的根文件系统均包含 cfg80211 的 `nl80211_testmode_do`、mac80211 的 `ieee80211_testmode_cmd` 和 ath11k 的 `ath11k_tm_cmd`。本次通过了 12 项构建脚本回归测试。

@@ -15,7 +15,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends device-tree-compiler
       - name: Check build and overlay guards
-        run: python3 -m unittest tests.test_local_overlay tests.test_homewrk_dts tests.test_kernel_module_cache
+        run: python3 -m unittest tests.test_local_overlay tests.test_homewrk_dts tests.test_kernel_module_cache tests.test_uhttpd_update
       - name: Check shell syntax and source lock
         run: |
           python3 -m json.tool local/sources.lock.json > /dev/null

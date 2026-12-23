@@ -1,14 +1,18 @@
 # MX4300 / HomeWRK ImmortalWrt
 
-面向 Linksys MX4300 与 HomeWRK 的固定版本定制固件。默认使用 **NSS 版、Vantage 主题与仪表盘、usteer 漫游协调**，另提供不含 NSS 的 baseline 版。当前构建版本为 **r7**，沿用 r6 的源码、feeds 和 Linux **6.18.60**。两版均启用 `CONFIG_PACKAGE_CFG80211_TESTMODE=y`，正常启动仍使用 AP 模式。FTM 启动和发射功率控制需另外实测。
+面向 Linksys MX4300 与 HomeWRK 的固定版本定制固件。默认使用 **NSS 版、Vantage 主题与仪表盘、usteer 漫游协调**，另提供不含 NSS 的 baseline 版。当前构建版本为 **r8**，保留 r7 的 ImmortalWrt 基线、feeds 和 Linux **6.18.60**。两版均启用 `CONFIG_PACKAGE_CFG80211_TESTMODE=y`，正常启动仍使用 AP 模式。FTM 启动和发射功率控制需另外实测。
+
+**安全更新**　r8 将 `uhttpd` 和 `uhttpd-mod-ubus` 一起升级到 `2026.11.05~93b05e0b-r1`，修复 [GHSA-788h-w5m4-j5xv](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv)。管理页面仍应仅允许受信网络访问。升级后可运行 `apk list --installed | grep '^uhttpd'` 核对两个包。
 
 这是 [yahuisme/mx4200-immortalwrt](https://github.com/yahuisme/mx4200-immortalwrt) 的派生项目，保留 ImmortalWrt 应用生态，并整合 NSS 无线支持。标准 MX4300 与 HomeWRK 的分区布局不同，**镜像不可混刷**。外壳型号或卖家描述不能代替设备树和分区核实。
 
 ## 下载固件
 
-[下载 r7 预发布版](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r7)。提供 NSS / baseline 两套的 HomeWRK / 标准 MX4300 镜像、配套 APK、SHA-256、构建记录和对应源码归档。[上一版 r6](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r6) 仍可下载。
+[下载 r8 安全更新预发布版](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r8) · [SHA-256 校验清单](https://github.com/RC-CHN/mx4200-immortalwrt/releases/download/mx4300-r8/SHA256SUMS) · [构建与验证记录](docs/validation.md)
 
-默认选择 NSS；按实际板级身份选择 `linksys_homewrk` 或 `linksys_mx4300`。已装兼容系统时使用对应 `sysupgrade.bin`。维护者已确认 r6 实机可用。完整选择说明见 Release 页面。
+已装兼容系统时，运行 `cat /tmp/sysinfo/board_name`，按结果选择对应的 `sysupgrade.bin`。板级标识 `linksys,homewrk` 对应文件名中的 `linksys_homewrk`，`linksys,mx4300` 对应 `linksys_mx4300`。建议沿用现有的 NSS 或 baseline 变体。r8 已完成离线镜像核验，尚未实机刷写测试。
+
+[r7](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r7) 和 [r6](https://github.com/RC-CHN/mx4200-immortalwrt/releases/tag/mx4300-r6) 使用受影响的旧组件，仅供历史对照与应急回退。
 
 ## 默认设置
 
@@ -19,6 +23,7 @@
 | 主机名 | `mx4300-<出厂 MAC 后六位>` |
 | Wi-Fi 名称 | `MX4300-<后六位>-2G`、`-5G`、`-5G2` |
 | 地区、信道与带宽 | CN；2.4G：6 / HE20，5G：36 / HE80，5G2：149 / HE80 |
+| 发射功率 | 当前源码默认三频自动。已发布的 r6、r7 默认设为 17 dBm，见[旧配置迁移与验证](docs/wifi-txpower.md) |
 | 界面 | Vantage v1.0.19 + 中文翻译；自动明暗、网格背景，显示主机名 |
 | 时区、WAN | Asia/Shanghai；DHCP 客户端 |
 | NSS | NSS 版默认启用；LuCI 中可关闭，重启生效 |

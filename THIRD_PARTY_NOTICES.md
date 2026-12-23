@@ -5,6 +5,7 @@
 | 来源 | 固定版本 | 用途与许可 |
 | --- | --- | --- |
 | [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) | `4765b657625ec5bbda74b44400465fe043802b30` | 构建根、内核和系统；各包保留自身许可 |
+| [uHTTPd](https://github.com/openwrt/uhttpd/commit/93b05e0b65d91c23c5aa8fdde378df1f174ec71d) | `93b05e0b65d91c23c5aa8fdde378df1f174ec71d` | [OpenWrt 25.12.7 的源码版本与归档校验值](https://github.com/openwrt/openwrt/blob/v25.12.7/package/network/services/uhttpd/Makefile)，通过 `local/patches/uhttpd-security.patch` 更新。uHTTPd 使用 ISC 许可。 |
 | [openwrt-ppe-nss](https://github.com/JuliusBairaktaris/openwrt-ppe-nss) | `7d65a3ed836a0071e2f19a5944682f457e02efe0`，基点 `606ee33b8a049244759de735a48e98b00ec8ad5c` | `local/patches/nss-wifi.patch`，选取无线 NSS、ath11k、设备树及共享 PPE/EDMA 修改；保留原文件许可 |
 | [nss-packages](https://github.com/JuliusBairaktaris/nss-packages) | `1f60d7e9409930bbd298eae1831c5b76d21eb1d2` | NSS 软件包和固件；固件按包内独立许可分发 |
 | [Vantage](https://github.com/anothaDev/luci-theme-vantage) | v1.0.19，`ed6be0a7c2fb836164ac0c2be9530ae5e2a21deb` | 主题、仪表盘和中文；GPL-3.0-or-later，版权声明见 `local/VANTAGE-NOTICE` |

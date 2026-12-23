@@ -32,12 +32,12 @@ boot() {
 			platform/soc@0/c000000.wifi+2) band=5g; suffix_band=5G2; channel=149; width=HE80;;
 			*) return;;
 		esac
+		# Leave txpower unset so mac80211 selects automatic power on all three radios.
 		uci -q batch <<EOF
 set wireless.$radio.band=$band
 set wireless.$radio.channel=$channel
 set wireless.$radio.htmode=$width
 set wireless.$radio.country=CN
-set wireless.$radio.txpower=17
 set wireless.$radio.disabled=0
 set wireless.default_$radio=wifi-iface
 set wireless.default_$radio.device=$radio
